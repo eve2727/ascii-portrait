@@ -117,7 +117,7 @@
     };
     const bgMask = new Uint8Array(cols * rows);
     const stack = [];
-    for (let c = 0; c < cols; c++) stack.push(c, 0, c, rows - 1);
+    for (let c = 0; c < cols; c++) stack.push(c, 0);   // top edge only: the bottom edge is the body, not backdrop
     for (let r = 0; r < rows; r++) stack.push(0, r, cols - 1, r);
     while (stack.length) {
       const r = stack.pop(), c = stack.pop();
@@ -145,7 +145,7 @@
     }
     const HEAD_GAP = 0.02;   // space above the head (0.06 = 6% of the screen). Bigger = further away
     cellH = Math.min((stage.h * (1 - HEAD_GAP)) / (footRow + 1 - headRow), stage.w / (cols * CHAR_ASPECT));
-    const CLOSE = 1.05;   // how close the picture is: bigger = closer
+    const CLOSE = 1.6;   // how close the picture is: bigger = closer (1.05 = whole figure, 1.6 = head + upper body)
     cellH *= CLOSE;
     cellW = cellH * CHAR_ASPECT;
     offsetX = (stage.w - cols * cellW) / 2;
@@ -270,8 +270,8 @@
     }
 
     addFlyaways();
-    applyTheme();
     buildEyes();
+    applyTheme();
   }
 
   // Flyaway hairs: thin strands that reach out over the photo's white background.
@@ -349,7 +349,8 @@
       let ink = (0.2 + 0.8 * Math.pow(n, 0.85)) * (0.45 + 0.55 * cell.fade);
       // Dark hair: use a clear stroke so it shows up on the black background.
       const darkness = 1 - smooth(40, 110, (R + G + B) / 3);
-      if (theme === "dark" && !cell.wisp) ink = Math.max(ink, 0.36 * darkness);
+      if (theme === "dark" && !cell.wisp) ink = Math.max(ink, (cell.body > 0.5 ? 0.55 : 0.36) * darkness);   // lower half (body) gets a higher floor so dark clothes stay visible
+      if (cell.eye && theme === "dark") ink = Math.max(ink, darkness > 0.5 ? 0.75 : 0.6);   // clear, bold eyes
       cell.ink = ink;
       cell.ch = cell.wisp || RAMP[clamp(Math.round(ink * (RAMP.length - 1)), 0, RAMP.length - 1)];
 
@@ -360,11 +361,18 @@
       const value = theme === "dark" ? 120 + ink * 135 : 110 - ink * 100;
       r = clamp((r / m) * value, 0, 255) | 0; g = clamp((g / m) * value, 0, 255) | 0; b = clamp((b / m) * value, 0, 255) | 0;
       // Dark hair: a soft black (charcoal) instead of white.
-      const HAIR_COLOR = [130, 85, 60];   // red, green, blue
+      const HAIR_COLOR = [112, 76, 60];   // red, green, blue: dark brown
       const darkHair = theme === "dark" ? darkness : 0;
       r = (r + (HAIR_COLOR[0] - r) * darkHair) | 0;
       g = (g + (HAIR_COLOR[1] - g) * darkHair) | 0;
       b = (b + (HAIR_COLOR[2] - b) * darkHair) | 0;
+      if (cell.eye && theme === "dark") {
+        // Eyes: dark brown iris/pupil, warm cream whites (no blue specks).
+        const wh = smooth(70, 170, grey), iris = [125, 72, 50], cream = [255, 236, 218];
+        r = (iris[0] + (cream[0] - iris[0]) * wh) | 0;
+        g = (iris[1] + (cream[1] - iris[1]) * wh) | 0;
+        b = (iris[2] + (cream[2] - iris[2]) * wh) | 0;
+      }
       cell.color = `rgb(${r},${g},${b})`;
     }
     // Film grain texture, made once.
@@ -472,7 +480,7 @@
     // Eyes follow the cursor (or wander when idle).
     const eyeMidX = offsetX + (eyes.length ? eyes.reduce((s, e) => s + e.cx, 0) / eyes.length : 0) * cellW;
     const eyeMidY = offsetY + (eyes.length ? eyes[0].cy : 0) * cellH;
-    const wanderX = Math.sin(t * 0.4) * 0.4, wanderY = Math.sin(t * 0.3) * 0.2;
+    const wanderX = Math.sin(t * 0.4) * 0.2, wanderY = Math.sin(t * 0.3) * 0.1;
     const targetX = wanderX + (clamp((mx - eyeMidX) / 300, -1, 1) - wanderX) * pres;
     const targetY = wanderY + (clamp((my - eyeMidY) / 300, -1, 1) - wanderY) * pres;
     gaze.x += (targetX - gaze.x) * 0.08; gaze.y += (targetY - gaze.y) * 0.08;
